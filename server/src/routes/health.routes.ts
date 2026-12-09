@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { isDatabaseConnected } from '../config/database.js';
-import { getIntegrationStatus } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
 export const healthRouter = Router();
@@ -13,7 +12,6 @@ healthRouter.get('/', (_req, res) => {
     database: {
       connected: isDatabaseConnected(),
     },
-    integrations: getIntegrationStatus(),
   });
 });
 

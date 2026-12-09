@@ -22,12 +22,19 @@ export function DetailDrawer({ open, title, subtitle, onClose, children }: Detai
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detail-drawer-title"
+    >
       <div className="fixed inset-0 bg-navy-950/35" onClick={onClose} aria-hidden="true" />
       <aside className="relative z-10 w-full max-w-lg bg-surface border-l border-border shadow-xl flex flex-col h-full">
         <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-navy-950">{title}</h2>
+            <h2 id="detail-drawer-title" className="text-base font-semibold text-navy-950">
+              {title}
+            </h2>
             {subtitle && <p className="text-xs text-navy-600 mt-0.5">{subtitle}</p>}
           </div>
           <button

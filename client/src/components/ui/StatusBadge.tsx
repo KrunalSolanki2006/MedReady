@@ -50,6 +50,7 @@ export function StatusBadge({ label, tone = 'neutral', showIcon = true }: Status
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function riskToTone(risk: string): BadgeTone {
   switch (risk) {
     case 'critical':

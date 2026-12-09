@@ -24,8 +24,15 @@ export function csrfProtectionMiddleware(req: Request, _res: Response, next: Nex
   // Validate Origin header when provided by browser
   const origin = req.header('origin');
   if (origin) {
-    const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
-    if (!allowedOrigins.includes(origin)) {
+    const allowedOrigins = new Set([
+      ...env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+      env.FRONTEND_URL.trim(),
+    ]);
+    const host = req.get('host');
+    if (host) {
+      allowedOrigins.add(`${req.protocol}://${host}`);
+    }
+    if (!allowedOrigins.has(origin)) {
       next(new ForbiddenError('Invalid request origin for CSRF protection'));
       return;
     }

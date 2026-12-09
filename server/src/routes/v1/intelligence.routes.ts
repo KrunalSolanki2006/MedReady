@@ -8,6 +8,7 @@ import {
   buildScopedFacilityFilter,
   isNetworkWideRole,
   requirePermission,
+  type AuthenticatedPrincipal,
 } from '../../middleware/auth.js';
 import { validateRequest } from '../../middleware/validate.js';
 import { ProcurementProposalModel } from '../../models/ProcurementProposal.model.js';
@@ -21,6 +22,39 @@ const IntelligenceQuerySchema = z.object({
   medicineId: ObjectIdStringSchema.optional(),
 });
 
+async function executeScopedIntelligence(
+  principal: AuthenticatedPrincipal,
+  query: { facilityId?: string; medicineId?: string; persistSnapshots?: boolean }
+) {
+  if (query.facilityId) assertFacilityAccess(principal, query.facilityId);
+  const bundle = await runNetworkIntelligence({
+    organisationId: principal.organisationId,
+    facilityId: query.facilityId,
+    medicineId: query.medicineId,
+    persistSnapshots: query.persistSnapshots,
+  });
+
+  const networkWide = isNetworkWideRole(principal.role);
+  return {
+    bundle,
+    forecasts: networkWide
+      ? bundle.forecasts
+      : bundle.forecasts.filter((f) => principal.facilityIds.includes(f.facilityId)),
+    procurement: networkWide
+      ? bundle.procurement
+      : bundle.procurement.filter((p) => principal.facilityIds.includes(p.facilityId)),
+    decisions: networkWide
+      ? bundle.decisions
+      : bundle.decisions.filter((d) => !d.facilityId || principal.facilityIds.includes(d.facilityId)),
+    expiry: networkWide
+      ? bundle.expiry
+      : {
+          ...bundle.expiry,
+          lots: bundle.expiry.lots.filter((l) => principal.facilityIds.includes(l.facilityId)),
+        },
+  };
+}
+
 export const dashboardRouter = Router();
 dashboardRouter.use(authenticateRequest);
 dashboardRouter.get(
@@ -31,43 +65,27 @@ dashboardRouter.get(
     try {
       const principal = req.principal!;
       const q = req.query as unknown as z.infer<typeof IntelligenceQuerySchema>;
-      if (q.facilityId) assertFacilityAccess(principal, q.facilityId);
-      const bundle = await runNetworkIntelligence({
-        organisationId: principal.organisationId,
-        facilityId: q.facilityId,
-        medicineId: q.medicineId,
-      });
+      const { bundle, forecasts, procurement, decisions } = await executeScopedIntelligence(
+        principal,
+        q
+      );
 
-      const scopedForecasts = isNetworkWideRole(principal.role)
-        ? bundle.forecasts
-        : bundle.forecasts.filter((f) => principal.facilityIds.includes(f.facilityId));
-      const scopedProcurement = isNetworkWideRole(principal.role)
-        ? bundle.procurement
-        : bundle.procurement.filter((p) => principal.facilityIds.includes(p.facilityId));
-      const scopedDecisions = isNetworkWideRole(principal.role)
-        ? bundle.decisions
-        : bundle.decisions.filter((d) => !d.facilityId || principal.facilityIds.includes(d.facilityId));
-
-      const criticalStockouts = scopedForecasts.filter(
-        (f) => f.simulation.riskLevel === 'critical'
-      ).length;
-      const highRiskStockouts = scopedForecasts.filter(
-        (f) => f.simulation.riskLevel === 'high'
-      ).length;
+      const criticalStockouts = forecasts.filter((f) => f.simulation.riskLevel === 'critical').length;
+      const highRiskStockouts = forecasts.filter((f) => f.simulation.riskLevel === 'high').length;
 
       sendSuccess(res, {
         generatedAt: bundle.generatedAt,
         kpis: {
-          evaluatedFacilityMedicines: scopedForecasts.length,
+          evaluatedFacilityMedicines: forecasts.length,
           criticalStockouts,
           highRiskStockouts,
           expiryValueAtRiskUsd: bundle.expiry.summary.totalValueAtRiskUsd,
           expiringWithin30DaysQuantity: bundle.expiry.summary.expiringWithin30DaysQuantity,
           feasibleRedistributions: bundle.redistribution.recommendations.length,
-          procurementItemsRequired: scopedProcurement.filter((p) => p.recommendedQuantity > 0).length,
-          topPriorityDecisions: scopedDecisions.slice(0, 5).length,
+          procurementItemsRequired: procurement.filter((p) => p.recommendedQuantity > 0).length,
+          topPriorityDecisions: decisions.slice(0, 5).length,
         },
-        topDecisions: scopedDecisions.slice(0, 5),
+        topDecisions: decisions.slice(0, 5),
       });
     } catch (err) {
       next(err);
@@ -85,15 +103,7 @@ forecastsRouter.get(
     try {
       const principal = req.principal!;
       const q = req.query as unknown as z.infer<typeof IntelligenceQuerySchema>;
-      if (q.facilityId) assertFacilityAccess(principal, q.facilityId);
-      const bundle = await runNetworkIntelligence({
-        organisationId: principal.organisationId,
-        facilityId: q.facilityId,
-        medicineId: q.medicineId,
-      });
-      const forecasts = isNetworkWideRole(principal.role)
-        ? bundle.forecasts
-        : bundle.forecasts.filter((f) => principal.facilityIds.includes(f.facilityId));
+      const { forecasts } = await executeScopedIntelligence(principal, q);
       sendSuccess(res, forecasts);
     } catch (err) {
       next(err);
@@ -149,20 +159,8 @@ expiryRouter.get(
     try {
       const principal = req.principal!;
       const q = req.query as unknown as z.infer<typeof IntelligenceQuerySchema>;
-      if (q.facilityId) assertFacilityAccess(principal, q.facilityId);
-      const bundle = await runNetworkIntelligence({
-        organisationId: principal.organisationId,
-        facilityId: q.facilityId,
-        medicineId: q.medicineId,
-      });
-      if (isNetworkWideRole(principal.role)) {
-        sendSuccess(res, bundle.expiry);
-        return;
-      }
-      sendSuccess(res, {
-        ...bundle.expiry,
-        lots: bundle.expiry.lots.filter((l) => principal.facilityIds.includes(l.facilityId)),
-      });
+      const { expiry } = await executeScopedIntelligence(principal, q);
+      sendSuccess(res, expiry);
     } catch (err) {
       next(err);
     }
@@ -256,15 +254,7 @@ procurementRouter.get(
     try {
       const principal = req.principal!;
       const q = req.query as unknown as z.infer<typeof IntelligenceQuerySchema>;
-      if (q.facilityId) assertFacilityAccess(principal, q.facilityId);
-      const bundle = await runNetworkIntelligence({
-        organisationId: principal.organisationId,
-        facilityId: q.facilityId,
-        medicineId: q.medicineId,
-      });
-      const procurement = isNetworkWideRole(principal.role)
-        ? bundle.procurement
-        : bundle.procurement.filter((p) => principal.facilityIds.includes(p.facilityId));
+      const { procurement } = await executeScopedIntelligence(principal, q);
       sendSuccess(res, procurement);
     } catch (err) {
       next(err);
@@ -416,15 +406,7 @@ decisionsRouter.get(
     try {
       const principal = req.principal!;
       const q = req.query as unknown as z.infer<typeof IntelligenceQuerySchema>;
-      if (q.facilityId) assertFacilityAccess(principal, q.facilityId);
-      const bundle = await runNetworkIntelligence({
-        organisationId: principal.organisationId,
-        facilityId: q.facilityId,
-        medicineId: q.medicineId,
-      });
-      const decisions = isNetworkWideRole(principal.role)
-        ? bundle.decisions
-        : bundle.decisions.filter((d) => !d.facilityId || principal.facilityIds.includes(d.facilityId));
+      const { bundle, decisions } = await executeScopedIntelligence(principal, q);
       sendSuccess(res, {
         generatedAt: bundle.generatedAt,
         decisions,
