@@ -1,0 +1,136 @@
+import { z } from 'zod';
+import { type UserRole, UserRoleSchema } from './enums.js';
+
+export const PermissionSchema = z.enum([
+  'organisation:manage',
+  'facility:read',
+  'facility:write',
+  'medicine:read',
+  'medicine:write',
+  'inventory:read',
+  'inventory:write',
+  'consumption:write',
+  'forecast:read',
+  'forecast:run',
+  'transfer:read',
+  'transfer:propose',
+  'transfer:approve',
+  'transfer:execute',
+  'procurement:read',
+  'procurement:propose',
+  'procurement:approve',
+  'ai_decision:read',
+  'ai_decision:generate',
+  'audit:read',
+  'user:manage',
+  'settings:manage',
+]);
+export type Permission = z.infer<typeof PermissionSchema>;
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Super Administrator',
+  NETWORK_ADMIN: 'Network Administrator',
+  FACILITY_ADMIN: 'Facility Administrator',
+  INVENTORY_MANAGER: 'Inventory Manager',
+  SUPPLY_REVIEWER: 'Supply Reviewer',
+  VIEWER: 'Viewer',
+};
+
+export const INVITABLE_ROLES: readonly UserRole[] = [
+  'NETWORK_ADMIN',
+  'FACILITY_ADMIN',
+  'INVENTORY_MANAGER',
+  'SUPPLY_REVIEWER',
+  'VIEWER',
+];
+
+export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
+  SUPER_ADMIN: PermissionSchema.options,
+  NETWORK_ADMIN: [
+    'facility:read',
+    'facility:write',
+    'medicine:read',
+    'medicine:write',
+    'inventory:read',
+    'inventory:write',
+    'consumption:write',
+    'forecast:read',
+    'forecast:run',
+    'transfer:read',
+    'transfer:propose',
+    'transfer:approve',
+    'transfer:execute',
+    'procurement:read',
+    'procurement:propose',
+    'procurement:approve',
+    'ai_decision:read',
+    'ai_decision:generate',
+    'audit:read',
+    'user:manage',
+    'settings:manage',
+  ],
+  FACILITY_ADMIN: [
+    'facility:read',
+    'facility:write',
+    'medicine:read',
+    'inventory:read',
+    'inventory:write',
+    'consumption:write',
+    'forecast:read',
+    'transfer:read',
+    'transfer:propose',
+    'transfer:approve',
+    'transfer:execute',
+    'procurement:read',
+    'procurement:propose',
+    'ai_decision:read',
+    'ai_decision:generate',
+    'audit:read',
+    'user:manage',
+  ],
+  INVENTORY_MANAGER: [
+    'facility:read',
+    'medicine:read',
+    'inventory:read',
+    'inventory:write',
+    'consumption:write',
+    'forecast:read',
+    'transfer:read',
+    'transfer:propose',
+    'transfer:execute',
+    'procurement:read',
+    'procurement:propose',
+    'ai_decision:read',
+  ],
+  SUPPLY_REVIEWER: [
+    'facility:read',
+    'medicine:read',
+    'inventory:read',
+    'forecast:read',
+    'forecast:run',
+    'transfer:read',
+    'transfer:propose',
+    'transfer:approve',
+    'procurement:read',
+    'procurement:propose',
+    'procurement:approve',
+    'ai_decision:read',
+    'ai_decision:generate',
+    'audit:read',
+  ],
+  VIEWER: [
+    'facility:read',
+    'medicine:read',
+    'inventory:read',
+    'forecast:read',
+    'transfer:read',
+    'procurement:read',
+    'ai_decision:read',
+  ],
+};
+
+export function hasPermission(role: UserRole, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export const RoleValidationSchema = UserRoleSchema;
