@@ -7,7 +7,12 @@ import {
   StorageRequirementSchema,
 } from '@medrelay/shared';
 import { InventoryLotModel } from '../../models/InventoryLot.model.js';
-import { authenticateRequest, requirePermission } from '../../middleware/auth.js';
+import {
+  assertFacilityAccess,
+  authenticateRequest,
+  buildScopedFacilityFilter,
+  requirePermission,
+} from '../../middleware/auth.js';
 import { validateRequest } from '../../middleware/validate.js';
 import { recordAuditEvent } from '../../services/audit.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -55,14 +60,9 @@ inventoryRouter.get(
       const query = req.query as unknown as z.infer<typeof LotFilterSchema>;
 
       const filter: Record<string, unknown> = { organisationId: principal.organisationId };
-      if (principal.role !== 'SUPER_ADMIN' && principal.role !== 'NETWORK_ADMIN') {
-        filter.facilityId = query.facilityId
-          ? principal.facilityIds.includes(query.facilityId)
-            ? query.facilityId
-            : { $in: [] }
-          : { $in: principal.facilityIds };
-      } else if (query.facilityId) {
-        filter.facilityId = query.facilityId;
+      const scopedFacility = buildScopedFacilityFilter(principal, query.facilityId);
+      if (scopedFacility !== undefined) {
+        filter.facilityId = scopedFacility;
       }
 
       if (query.medicineId) filter.medicineId = query.medicineId;
@@ -101,6 +101,7 @@ inventoryRouter.post(
   async (req, res, next) => {
     try {
       const principal = req.principal!;
+      assertFacilityAccess(principal, req.body.facilityId);
       const lot = await InventoryLotModel.create({
         ...req.body,
         organisationId: principal.organisationId,
@@ -136,6 +137,13 @@ inventoryRouter.patch(
     try {
       const principal = req.principal!;
       const lotId = String(req.params.id);
+      const existing = await InventoryLotModel.findOne({
+        _id: lotId,
+        organisationId: principal.organisationId,
+      }).lean();
+      if (!existing) throw new NotFoundError('InventoryLot', lotId);
+      assertFacilityAccess(principal, existing.facilityId.toString());
+
       const updated = await InventoryLotModel.findOneAndUpdate(
         { _id: lotId, organisationId: principal.organisationId },
         { $set: req.body },

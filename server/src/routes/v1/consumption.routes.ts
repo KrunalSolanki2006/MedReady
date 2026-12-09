@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ObjectIdStringSchema, PaginationQuerySchema } from '@medrelay/shared';
 import { DailyConsumptionModel } from '../../models/DailyConsumption.model.js';
-import { authenticateRequest, requirePermission } from '../../middleware/auth.js';
+import {
+  assertFacilityAccess,
+  authenticateRequest,
+  buildScopedFacilityFilter,
+  requirePermission,
+} from '../../middleware/auth.js';
 import { validateRequest } from '../../middleware/validate.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { buildPaginationMeta, buildSortOption } from '../../utils/pagination.js';
@@ -38,7 +43,10 @@ consumptionRouter.get(
       const query = req.query as unknown as z.infer<typeof ConsumptionFilterSchema>;
 
       const filter: Record<string, unknown> = { organisationId: principal.organisationId };
-      if (query.facilityId) filter.facilityId = query.facilityId;
+      const scopedFacility = buildScopedFacilityFilter(principal, query.facilityId);
+      if (scopedFacility !== undefined) {
+        filter.facilityId = scopedFacility;
+      }
       if (query.medicineId) filter.medicineId = query.medicineId;
       if (query.fromDate || query.toDate) {
         const dateFilter: Record<string, Date> = {};
@@ -69,6 +77,7 @@ consumptionRouter.post(
   async (req, res, next) => {
     try {
       const principal = req.principal!;
+      assertFacilityAccess(principal, req.body.facilityId);
       const record = await DailyConsumptionModel.findOneAndUpdate(
         {
           organisationId: principal.organisationId,

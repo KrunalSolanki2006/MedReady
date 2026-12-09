@@ -221,6 +221,9 @@ export function LandingAuthPage() {
                       className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-md bg-canvas focus:outline-none focus:ring-2 focus:ring-teal-700"
                     />
                   </div>
+                  <p className="mt-1 text-[11px] text-navy-600">
+                    Use 12+ characters with uppercase, lowercase, number, and symbol.
+                  </p>
                 </div>
 
                 <button

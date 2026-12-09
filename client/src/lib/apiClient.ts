@@ -70,9 +70,16 @@ export async function apiFetchWithMeta<T>(
   const payload = (await response.json()) as ApiResponse<T>;
   if (!response.ok || !payload.success) {
     const errorCode = payload.success ? 'HTTP_ERROR' : payload.error.code;
+    const detailMessages =
+      !payload.success && Array.isArray(payload.error.details) && payload.error.details.length > 0
+        ? payload.error.details
+            .map((d) => d.message)
+            .filter(Boolean)
+            .join(' ')
+        : '';
     const errorMessage = payload.success
       ? `Request failed (${response.status})`
-      : payload.error.message;
+      : detailMessages || payload.error.message;
 
     if (
       !retriedCsrf &&

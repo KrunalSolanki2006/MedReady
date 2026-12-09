@@ -160,3 +160,28 @@ export function requireFacilityAccess(facilityIdParam = 'facilityId') {
 }
 
 export const requireFacilityScope = requireFacilityAccess;
+
+export function isNetworkWideRole(role: UserRole): boolean {
+  return role === 'SUPER_ADMIN' || role === 'NETWORK_ADMIN';
+}
+
+export function assertFacilityAccess(principal: AuthenticatedPrincipal, facilityId: string): void {
+  if (isNetworkWideRole(principal.role)) return;
+  if (!principal.facilityIds.includes(String(facilityId))) {
+    throw new ForbiddenError('User is not authorised to access this facility');
+  }
+}
+
+export function buildScopedFacilityFilter(
+  principal: AuthenticatedPrincipal,
+  requestedFacilityId?: string
+): string | { $in: string[] } | undefined {
+  if (isNetworkWideRole(principal.role)) {
+    return requestedFacilityId;
+  }
+  if (requestedFacilityId) {
+    assertFacilityAccess(principal, requestedFacilityId);
+    return requestedFacilityId;
+  }
+  return { $in: principal.facilityIds };
+}
